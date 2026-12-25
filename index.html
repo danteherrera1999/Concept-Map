@@ -1,130 +1,175 @@
-<!DOCTYPE html>
-<html>
-
+<!doctype html>
+<html lang="en">
 <head>
-    <script>
-        MathJax = {
-            tex: {
-                inlineMath: [['$', '$'], ['\\(', '\\)']]
-            },
-            svg: {
-                fontCache: 'global'
-            }
-        };
-    </script>
-    <script type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js">
-    </script>
-    <link href="https://fonts.cdnfonts.com/css/eurostile" rel="stylesheet">
-    <link href="main.css" rel="stylesheet">
-    <title> Node </title>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, height=device-height,user-scalable=no">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Concept Map</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="main.css">
+  <script>
+    window.MathJax = {
+      startup: { typeset: false },
+      loader: { load: ['[tex]/braket', 'ui/safe'] },
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], packages: {'[+]': ['braket']} },
+      svg: { fontCache: 'local', fontPath: new URL('assets/mathjax-newcm', location.href).href },
+      options: { enableMenu: false, enableExplorer: false,
+        safeOptions: {allow: {URLs: 'none', classes: 'none', cssIDs: 'none', styles: 'none'}} }
+    };
+  </script>
+  <script defer id="MathJax-script" src="assets/mathjax/tex-svg.js"></script>
+  <script defer src="main.js"></script>
+  <script defer src="workspace.js"></script>
 </head>
-
 <body>
-    <menu id="rcMenu">
-        <ul id="newNodeRCButton">New Node</ul>
-        <ul id="deleteNodeRCButton">Delete Node</ul>
-        <ul id="highlightNodeRCButton">Highlight Node and Connections</ul>
-        <ul id="deleteSelectedRCButton">Delete Selected Nodes</ul>
-        <ul id="findNodeRCButton">Find Node
-            <menu id="selectableNodes" class="expandableRCButton">
-            </menu>
-        </ul>
-        <ul id="addTagRCButton">Add Tags To Selected
-            <menu id="selectableTags" class="expandableRCButton">
-            </menu>
-        </ul>
-    </menu>
-    <div id="ruleMenu">
-        <div id="ruleMenuTitleDiv"><h1>Edit Style Rules</h1></div>
-        <div id="menuRuleList"></div>
-        <div id="ruleEditInput">
-            <input id="ruleTitleInput" type="text"/>
-            <select id="ruleStyleTypeInput">
-                <option value="backgroundColor">Background Color</option>
-                <option value="border">Border Color</option>
-            </select>
-            <input id="ruleStyleInput" type="color"/>
-            <select id="ruleTypeInput">
-                <option value="preconnect">Children</option>
-                <option value="tag">Tag</option>
-            </select>
-            <input id="ruleTargetInput" list="ruleTargetOptions" type="text"/>
+  <header>
+    <div class="brand">
+      <img src="assets/logo.svg" width="30" alt=""><strong>Concept Map</strong>
+      <button id="sidebarToggle" title="Toggle sidebar" data-icon="panel-left"></button>
+    </div>
+    <div class="mapTitle">
+      <input id="mapNameInput" placeholder="Untitled map" aria-label="Map name" title="Rename map">
+      <button id="mapActions" title="Map options" data-icon="chevron-down"></button>
+    </div>
+    <div class="spacer"></div>
+    <button id="save" title="Save in this browser (Ctrl+S)" data-icon="check-check"><span>Saved locally</span></button>
+    <button id="showTags" aria-pressed="false" title="Hold Alt or click to toggle"><kbd>Alt</kbd><span>Show tags</span></button>
+    <button id="search" data-icon="search" title="Find node (Ctrl+K)"></button>
+    <button id="help" data-icon="circle-help" title="Help & shortcuts"></button>
+  </header>
+  <div id="workspace">
+    <aside id="sideMenu">
+      <nav>
+        <button id="newNode" data-icon="plus">New node</button>
+        <button id="importButton" data-icon="upload">Import</button>
+        <button id="exportButton" data-icon="download">Export</button>
+        <button id="examples" data-icon="layers">Load example<i data-icon="chevron-right"></i></button>
+        <button id="deleteAllButton" data-icon="trash-2">Clear map</button>
+      </nav>
+      <input id="fileInput" type="file" accept=".json,application/json" hidden>
+      <div id="tagSection">
+        <div class="sectionTitle">Tags<button id="resetFilters" hidden>Reset</button></div>
+        <div id="filters"></div>
+      </div>
+      <div id="ruleList"><button data-icon="sliders-horizontal">Style rules<i data-icon="chevron-right"></i></button></div>
+      <div class="spacer"></div>
+      <div class="overview">
+        <canvas id="minimap" width="440" height="260" title="Click or drag to navigate" aria-label="Map overview"></canvas>
+        <div id="stats"></div>
+      </div>
+      <button id="gridSnapButton" data-icon="grid-3x3" aria-pressed="true">Snap to grid<span class="toggle"></span></button>
+    </aside>
+    <main id="nodeBox" aria-label="Concept map canvas">
+      <div id="gridElement"></div>
+      <svg id="edgeBox"></svg>
+      <div id="empty" hidden><h2>Start your map</h2>Double-click anywhere to add a node.</div>
+      <div id="toolbar">
+        <div>
+          <button id="pointer" data-icon="mouse-pointer-2" aria-pressed="true" title="Select and move nodes (V)"></button>
+          <button id="hand" data-icon="hand" title="Pan (H)"></button>
+          <button id="fit" data-icon="scan" title="Fit map (F)"></button>
         </div>
-        <button id="saveRuleButton">Save</button>
-        <button id="newRuleButton">New Rule</button>
-        <button id="deleteRuleButton">Delete</button>
+        <div>
+          <button id="zoomOut" title="Zoom out">−</button>
+          <button id="zoom" title="Reset to 100%">100%</button>
+          <button id="zoomIn" data-icon="plus" title="Zoom in"></button>
+        </div>
+      </div>
+    </main>
+    <aside id="nodeMenu">
+      <div id="nodeInputResizeBox" title="Resize details"></div>
+      <div class="panelHead">
+        <i data-icon="share-2"></i>Node details
+        <div class="spacer"></div>
+        <button id="expand" data-icon="expand" title="Expand editor"></button>
+        <button id="more" data-icon="ellipsis" title="Node actions"></button>
+        <button id="close" data-icon="x" title="Close details"></button>
+      </div>
+      <div id="nodeInputMenu">
+        <div class="titleLine">
+          <span id="idInputField"></span>
+          <div class="layeredInput" id="nameInputField">
+            <textarea aria-label="Node title" placeholder="Node title" rows="2"></textarea>
+            <p title="Edit title" tabindex="0"></p>
+          </div>
+        </div>
+        <section class="note">
+          <div class="sectionTitle">Note
+            <div class="segments"><button id="write">Write</button><button id="preview">Preview</button></div>
+          </div>
+          <div class="layeredInput" id="descriptionInputField">
+            <textarea aria-label="Note" placeholder="Write a note… Use $…$ for inline math or $$…$$ for a display equation."></textarea>
+            <p title="Edit note" tabindex="0"></p>
+          </div>
+        </section>
+        <section>
+          <div class="sectionTitle">Tags</div>
+          <div id="tagsInputField">
+            <input id="tagInput" aria-label="Add tag" placeholder="Add tag" list="tagOptions">
+            <datalist id="tagOptions"></datalist>
+            <div id="tagBox"></div>
+          </div>
+        </section>
+        <section id="connections">
+          <div class="sectionTitle"><i data-icon="link-2"></i>Connected nodes
+            <button id="connect" data-icon="plus" title="Add connection"></button>
+          </div>
+          <div id="connectionsInputField"></div>
+        </section>
+        <section id="python">
+          <button id="codeToggle" data-icon="code-xml">Python cell<i data-icon="chevron-down"></i></button>
+          <div hidden>
+            <textarea id="source" spellcheck="false" aria-label="Python code" placeholder="print(2 ** 10)"></textarea>
+            <button id="run" data-icon="play">Run</button>
+            <small>Runs in your browser. Only run trusted code. First run downloads Python.</small>
+            <pre id="output"></pre>
+            <img id="plot" alt="Python plot" hidden>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+  <div id="selectionBox"></div>
+  <menu id="rcMenu" class="popup">
+    <button id="newNodeRCButton">New node</button>
+    <button id="deleteNodeRCButton">Delete node</button>
+    <button id="highlightNodeRCButton">Highlight prerequisite chain</button>
+    <button id="deleteSelectedRCButton">Delete selected nodes</button>
+    <button id="findNodeRCButton">Find node</button>
+    <button id="addTagRCButton">Tag selected nodes</button>
+  </menu>
+  <div id="popup" class="popup"></div>
+  <dialog id="ruleMenu">
+    <div class="panelHead"><i data-icon="sliders-horizontal"></i>Style rules<button title="Close" data-icon="x" class="dismiss"></button></div>
+    <div class="ruleGrid">
+      <div><div id="menuRuleList"></div>
+        <button id="newRuleButton" data-icon="plus">New rule</button>
+        <small>Drag to reorder. Higher rules take priority.</small>
+      </div>
+      <form id="ruleEditInput">
+        <label>Rule name<input id="ruleTitleInput" required></label>
+        <label>Match<select id="ruleTypeInput">
+          <option value="tag">Tag</option><option value="preconnect">Node and prerequisites</option>
+        </select></label>
+        <label>Target<input id="ruleTargetInput" list="ruleTargetOptions" required></label>
         <datalist id="ruleTargetOptions"></datalist>
+        <label>Style<select id="ruleStyleTypeInput">
+          <option value="backgroundColor">Tag fill</option>
+          <option value="border">Tag outline</option>
+          <option value="text">Tag text</option>
+        </select></label>
+        <label>Color<input id="ruleStyleInput" type="color"></label>
         <div id="exampleDisplay"></div>
-        <div id="affectedNodesList"></div>
-    </div>
-    <input id="mapNameInput" placeholder="Map Name"/>
-    <menu id="sideMenu">
-        <a id="importButton"><input id="fileInput" type="file" />
-            <p>Import</p>
-        </a>
-        <a id="exportButton">
-            <p>Export</p>
-        </a>
-        <a id="deleteAllButton">
-            <p>Clear</p>
-        </a>
-        <a id="gridSnapButton">
-            <p>No Snap</p>
-        </a>
-        <div class="dropdown" id="loadExampleContainer">
-            <button class="dropbtn" >Load Example</button>
-            <div class="dropdown-content" id="loadExampleButton">
-                <option value="">Tutorial</option>
-                <option value="Proofs.json">Proofs</option>
-            </div>
+        <div class="actions">
+          <button id="deleteRuleButton" type="button" data-icon="trash-2">Delete</button>
+          <button id="saveRuleButton" class="primary">Save rule</button>
         </div>
-        <div id="ruleList">
-            <a>Style Rules</a>
-        </div>
-    </menu>
-    <div id="selectionBox"></div>
-    <div id="nodeMenu">
-        <div id="nodeInputMenu">
-            <div id="idInputField-container">
-                <h2>Node</h2>
-                <h2 id="idInputField">PH</h2>
-            </div>
-            <div id="nodeInputField-container">
-                <h2>Name</h2>
-                <div class="layeredInput" id="nameInputField">
-                    <textarea class="nodeInputField" type="text"></textarea>
-                    <p></p>
-                </div>
-            </div>
-            <div id="descriptionInputField-container">
-                <h2>Description</h2>
-                <div class="layeredInput" id="descriptionInputField">
-                    <textarea class="nodeInputField" type="text"></textarea>
-                    <p></p>
-                </div>
-            </div>
-            <div id="tagsInputField-container">
-                <h2>Tags</h2>
-                <div id="tagsInputField">
-                    <input class="nodeInputField" list="tagOptions"/>
-                    <datalist id="tagOptions"></datalist>
-                    <div id="tagBox"></div>
-                </div>
-            </div>
-            <div id="connectionsInputField-container">
-                <h2>Connected Nodes</h2>
-                <div id="connectionsInputField"></div>
-            </div>
-            <div class="sizeControl" id="nodeInputResizeBox"></div>
-        </div>
+      </form>
     </div>
-    <div id="nodeBox">
-        <svg id="edgeBox"></svg>
-        <div id="gridElement"></div>
-    </div>
-    <script src="./main.js" type="text/javascript"></script>
+  </dialog>
+  <dialog id="modal">
+    <div class="panelHead"><span></span><button title="Close" data-icon="x" class="dismiss"></button></div>
+    <div id="modalContent"></div>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
 </body>
-
 </html>
