@@ -71,7 +71,7 @@ class rightClickMenu {
       'hidden': false,
       'ruleType': 'preconnect',
       'styleType': 'backgroundColor',
-      'style': '#4da8dd',
+      'style': accentHex,
       'target': this.targetNodeId,
       'title': `${nodeBox.getNodeById(this.targetNodeId).nodeData.name} Connections`
     })
@@ -758,7 +758,7 @@ class RuleMenu {
     this.currentRule = null;
     this.fields['ruleTitleInput'].value = '';
     this.fields['ruleStyleTypeInput'].value = 'backgroundColor';
-    this.fields['ruleStyleInput'].value = '#86c8ff';
+    this.fields['ruleStyleInput'].value = accentHex;
     this.fields.ruleTargetInput.setCustomValidity('');
     this.updateRuleTargetOptions();
     this.preview();

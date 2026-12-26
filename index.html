@@ -32,9 +32,10 @@
     </div>
     <div class="spacer"></div>
     <button id="save" title="Save in this browser (Ctrl+S)" data-icon="check-check"><span>Saved locally</span></button>
-    <button id="showTags" aria-pressed="false" title="Hold Alt or click to toggle"><kbd>Alt</kbd><span>Show tags</span></button>
+    <button id="showTags" aria-pressed="true" title="Click to toggle tags. Hold Alt to reverse temporarily."><kbd>Alt</kbd><span>Show tags</span></button>
     <button id="search" data-icon="search" title="Find node (Ctrl+K)"></button>
     <button id="help" data-icon="circle-help" title="Help & shortcuts"></button>
+    <button id="settings" data-icon="settings" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsDialog"></button>
   </header>
   <div id="workspace">
     <aside id="sideMenu">
@@ -138,6 +139,37 @@
     <button id="addTagRCButton">Tag selected nodes</button>
   </menu>
   <div id="popup" class="popup"></div>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="panelHead">
+      <i data-icon="settings"></i><span id="settingsTitle">Settings</span>
+      <button title="Close" data-icon="x" class="dismiss"></button>
+    </div>
+    <div class="settingsGrid">
+      <div class="settingsRail">
+        <div id="appearanceTitle" aria-current="true"><i data-icon="palette"></i>Appearance</div>
+      </div>
+      <div class="appearance" role="group" aria-labelledby="appearanceTitle">
+        <div class="settingRow">
+          <label for="accentPicker">Accent color</label>
+          <label class="colorPicker">
+            <input type="color" id="accentPicker" aria-label="Custom accent color">
+            <span id="colorValue"></span>
+          </label>
+        </div>
+        <div id="swatches" role="group" aria-label="Accent presets"></div>
+        <div class="settingRow">
+          <label for="noteSize">Note font size</label>
+          <output for="noteSize" id="sizeValue"></output>
+        </div>
+        <input type="range" id="noteSize" min="12" max="24" step="1" value="14">
+        <div id="noteSample" aria-label="Note preview">The energy of a photon is $E=h\nu$.</div>
+        <div class="actions">
+          <button id="resetAppearance" data-icon="rotate-ccw">Reset defaults</button>
+          <button class="primary" id="settingsDone">Done</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="ruleMenu">
     <div class="panelHead"><i data-icon="sliders-horizontal"></i>Style rules<button title="Close" data-icon="x" class="dismiss"></button></div>
     <div class="ruleGrid">

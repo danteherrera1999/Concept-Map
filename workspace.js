@@ -6,7 +6,7 @@ let lastMousePos = [0, 0];
 let ready = false,
   saveTimer,
   toastTimer,
-  pinned = false,
+  pinned = true,
   holdingAlt = false;
 
 function icon(name) {
@@ -168,11 +168,13 @@ $('resetFilters').onclick = () => {
   refreshFilters();
 };
 function showTags() {
-  canvas.classList.toggle('showTags', pinned || holdingAlt);
-  $('showTags').setAttribute('aria-pressed', pinned || holdingAlt);
+  const visible = pinned !== holdingAlt;
+  canvas.classList.toggle('showTags', visible);
+  $('showTags').setAttribute('aria-pressed', visible);
 }
 $('showTags').onclick = () => {
   pinned = !pinned;
+  savePreferences();
   showTags();
 };
 
@@ -292,7 +294,10 @@ function tagSelection() {
     'plus',
   );
   input.onkeydown = (e) => {
-    if (e.key === 'Enter') add.click();
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      add.click();
+    }
   };
   dialog('Tag selected nodes', input, add);
   input.focus();
@@ -326,7 +331,10 @@ function findNode(connect = false) {
   }
   search.oninput = update;
   search.onkeydown = (e) => {
-    if (e.key === 'Enter') list.firstElementChild?.click();
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      list.firstElementChild?.click();
+    }
   };
   dialog(connect ? 'Add connection' : 'Find node', ...(connect ? [direction] : []), search, list);
   search.focus();
@@ -350,7 +358,7 @@ $('help').onclick = () => {
     ['Delete', 'Remove selection'],
     ['Ctrl + K', 'Find node'],
     ['Ctrl + S / Ctrl + Shift + S', 'Save locally / export'],
-    ['Alt', 'Hold to show tags'],
+    ['Alt', 'Hold to reverse tag visibility'],
     ['V / H / F', 'Pointer / hand / fit map'],
     ['Esc', 'Close or clear selection'],
     ['$…$ / $$…$$', 'Inline / display math'],
@@ -423,6 +431,25 @@ $('pointer').onclick = () => tool(false);
 $('hand').onclick = () => tool(true);
 $('toolbar').onmousedown = (e) => e.stopPropagation();
 
+// CSS handles the UI. The canvas, favicon and saved map rules need concrete colors.
+let accentHex;
+const logo = document.querySelector('.brand img');
+function syncTheme() {
+  const swatch = document.createElement('canvas');
+  swatch.width = swatch.height = 64;
+  const ctx = swatch.getContext('2d');
+  ctx.fillStyle = getComputedStyle($('minimap')).color;
+  ctx.fillRect(0, 0, 64, 64);
+  // The map format and the rule editor both require six-digit sRGB hex.
+  const rgb = ctx.getImageData(0, 0, 1, 1).data.slice(0, 3);
+  accentHex = '#' + Array.from(rgb, (v) => v.toString(16).padStart(2, '0')).join('');
+  if (logo.naturalWidth && location.protocol !== 'file:') {
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(logo, 0, 0, 64, 64);
+    document.querySelector('link[rel="icon"]').href = swatch.toDataURL();
+  }
+  drawOverview();
+}
 let overviewFrame;
 function drawOverview() {
   if (overviewFrame) return;
@@ -448,13 +475,12 @@ function drawOverview() {
       ctx.stroke();
     }
     for (const n of nodeBox.nodes) {
-      ctx.fillStyle = nodeInputMenu.current?.id === n.id ? '#83cbff' : '#d7dfe9';
+      ctx.fillStyle = nodeInputMenu.current?.id === n.id ? accentHex : '#d7dfe9';
       ctx.beginPath();
       ctx.arc(...pos(n), nodeBox.nodes.length > 100 ? 2 : 4, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = '#71bfff14';
-    ctx.strokeStyle = '#77bdf9';
+    ctx.fillStyle = ctx.strokeStyle = accentHex;
     ctx.beginPath();
     ctx.roundRect(
       dx - nodeBox.pan[0] * s,
@@ -463,7 +489,9 @@ function drawOverview() {
       (canvas.clientHeight * s) / nodeBox.scaleFactor,
       6,
     );
+    ctx.globalAlpha = 0.08;
     ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.stroke();
     map.onpointerdown = (e) => {
       map.setPointerCapture(e.pointerId);
@@ -482,6 +510,88 @@ function drawOverview() {
   });
 }
 new ResizeObserver(drawOverview).observe(canvas);
+new MutationObserver(syncTheme).observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ['style', 'class'],
+});
+if (!logo.complete) logo.addEventListener('load', syncTheme, { once: true });
+syncTheme();
+
+// Personal preferences are independent of the current map and its export.
+const preferencesKey = 'conceptMap.appearance';
+const defaultAccent = accentHex;
+const sizeInput = $('noteSize');
+const picker = $('accentPicker');
+const preferences = {};
+try {
+  const saved = JSON.parse(localStorage.getItem(preferencesKey));
+  if (/^#[0-9a-f]{6}$/i.test(saved?.accent)) preferences.accent = saved.accent;
+  if (Number.isInteger(saved?.size) && saved.size >= +sizeInput.min && saved.size <= +sizeInput.max)
+    preferences.size = saved.size;
+  if (typeof saved?.tags === 'boolean') pinned = saved.tags;
+} catch {
+  // Use the stylesheet defaults if storage is unavailable or invalid.
+}
+
+function savePreferences() {
+  try {
+    localStorage.setItem(preferencesKey, JSON.stringify({ ...preferences, tags: pinned }));
+  } catch {
+    notify('Could not save preferences. Changes will last until reload.');
+  }
+}
+
+function applyAppearance() {
+  const color = preferences.accent || defaultAccent;
+  if (picker.value !== color) picker.value = color;
+  $('colorValue').textContent = picker.value.toUpperCase();
+  document.documentElement.style.setProperty('--main-color', preferences.accent || '');
+  for (const swatch of $('swatches').children) {
+    swatch.setAttribute('aria-pressed', swatch.value === picker.value);
+  }
+  sizeInput.value = preferences.size || sizeInput.defaultValue;
+  $('sizeValue').value = sizeInput.value + ' px';
+  sizeInput.setAttribute('aria-valuetext', sizeInput.value + ' pixels');
+  document.body.style.setProperty('--note-size', sizeInput.value + 'px');
+}
+
+function chooseAccent(color) {
+  preferences.accent = color;
+  applyAppearance();
+  savePreferences();
+}
+
+const presets = {
+  Blue: '#92ceff', Lavender: '#bc98ff', Rose: '#ff92bc', Coral: '#ff9a85',
+  Amber: '#ffcc73', Mint: '#76efb5', Teal: '#68dedd', Silver: '#d6dce5',
+};
+for (const [name, color] of Object.entries(presets)) {
+  const swatch = button('', () => chooseAccent(color), 'check', name);
+  swatch.value = color;
+  swatch.setAttribute('aria-label', name);
+  swatch.style.backgroundColor = color;
+  $('swatches').append(swatch);
+}
+picker.oninput = () => chooseAccent(picker.value);
+sizeInput.oninput = () => {
+  preferences.size = sizeInput.valueAsNumber;
+  applyAppearance();
+  savePreferences();
+};
+$('resetAppearance').onclick = () => {
+  delete preferences.accent;
+  delete preferences.size;
+  applyAppearance();
+  savePreferences();
+};
+$('settings').onclick = () => {
+  $('settingsDialog').showModal();
+  const sample = $('noteSample');
+  if (!sample.querySelector('mjx-container')) renderMath(sample, sample.textContent);
+};
+$('settingsDone').onclick = () => $('settingsDialog').close();
+applyAppearance();
+showTags();
 
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
