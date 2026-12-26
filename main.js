@@ -41,7 +41,7 @@ class rightClickMenu {
     }
     this.rcButtons.newNode.onclick = () => createNode([this.x, this.y]);
     this.rcButtons.deleteNode.onclick = () => confirmDelete([this.targetNodeId]);
-    this.rcButtons.highlightNode.onclick = this.handleHighlightNode;
+    this.rcButtons.highlightNode.onclick = () => nodeBox.selectPrerequisites(this.targetNodeId);
     this.rcButtons.deleteSelected.onclick = () => confirmDelete(nodeBox.selectedNodes.map(n => n.id));
     this.rcButtons.findNode.onclick = () => findNode();
     this.rcButtons.addTags.onclick = () => tagSelection();
@@ -64,17 +64,6 @@ class rightClickMenu {
     e.stopPropagation();
     this.targetNodeId = NodeId;
     this.open(e);
-  }
-  handleHighlightNode = e => {
-    nodeBox.setRuleData({
-      'id': null,
-      'hidden': false,
-      'ruleType': 'preconnect',
-      'styleType': 'backgroundColor',
-      'style': accentHex,
-      'target': this.targetNodeId,
-      'title': `${nodeBox.getNodeById(this.targetNodeId).nodeData.name} Connections`
-    })
   }
   close() {
     this.element.style.display = 'none';
@@ -308,12 +297,20 @@ class NodeBox {
         }
       }
       );
-      this.selectedNodes = [...new Set(this.selectedNodes)]
-      this.selectedNodes.forEach((node) => { node.element.classList.add("selectedNode") })
+      this.selectNodes([...new Set(this.selectedNodes)]);
     }
 
     this.selectionBox.style.display = 'none';
     document.removeEventListener("mousemove", this.handleRightDrag);
+  }
+  selectPrerequisites(id) {
+    if (nodeInputMenu.current && nodeInputMenu.current.id !== id) nodeInputMenu.handleSubmit();
+    this.selectNodes(this.getAllPreconnects(this.getNodeById(id)));
+  }
+  selectNodes(nodes) {
+    this.clearSelectedNodes();
+    this.selectedNodes = nodes;
+    nodes.forEach(node => node.element.classList.add('selectedNode'));
   }
   clearSelectedNodes = e => {
     this.selectedNodes.forEach((node) => {
@@ -331,7 +328,7 @@ class NodeBox {
     $('zoom').textContent = Math.round(scale*100)+'%';
     this.refreshAllNodes();
     drawOverview();
-    changed();
+    scheduleSave();
   }
   zoomAt(scale, point = [this.element.clientWidth/2, this.element.clientHeight/2]) {
     const oldSF = this.scaleFactor;
@@ -410,10 +407,8 @@ class NodeBox {
     edge.edge.rebuildCurve(p1, p2);
   }
   centerOnNode(nodeID) {
-    this.clearSelectedNodes();
-    const node = this.getNodeById(nodeID)
-    this.selectedNodes = [node]
-    node.element.classList.add("selectedNode")
+    const node = this.getNodeById(nodeID);
+    this.selectNodes([node]);
     const scale = this.scaleFactor = Math.max(this.scaleFactor,.85);
     this.setPan([this.element.clientWidth/scale/2-node.nodeData.x, this.element.clientHeight/scale/2-node.nodeData.y]);
   }
@@ -436,21 +431,22 @@ class NodeBox {
     this.edges = [];
   }
   removeEdgeByPath(path) {
-    this.edges.forEach((edge) => {
-      if (edge.edge == path) {
-        this.getNodeById(edge.hid).removeConnection(edge.lid);
-      }
-    })
-    path.path.remove();
-    this.edges = this.edges.filter((edge) => edge.edge != path);
+    this.removeEdges(new Set([path]));
+  }
+  removeEdges(paths) {
+    this.edges = this.edges.filter(({edge, lid, hid}) => {
+      if (!paths.has(edge)) return true;
+      this.getNodeById(hid).removeConnection(lid);
+      edge.path.remove();
+      return false;
+    });
     this.refreshStyleRules();
   }
-  serialize() {
+  serialize(includeView = true) {
     const saveData = {
       'settings': {
         'mapName': this.mapNameInput.value,
-        'scaleFactor': this.scaleFactor,
-        'pan': this.pan,
+        ...(includeView ? {scaleFactor: this.scaleFactor, pan: this.pan} : {}),
         'gridSnap': this.snapNodes,
         'rules': this.rules,
       },
@@ -467,11 +463,11 @@ class NodeBox {
       notify('Browser storage unavailable. Export a copy to keep your changes.');
     }
   }
-  loadAllData(sessionData) {
+  loadAllData(sessionData, mode = 'replace') {
     const newSessionData = JSON.parse(sessionData);
     if (!this.validateSessionData(newSessionData)) throw Error('Invalid map');
     nodeInputMenu.handleSubmit();
-    filters.clear();
+    if (mode !== 'restore') filters.clear();
     this.scaleFactor = newSessionData.settings.scaleFactor;
     this.pan = newSessionData.settings.pan;
     this.mapNameInput.value = newSessionData.settings.mapName;
@@ -488,9 +484,10 @@ class NodeBox {
       })
     });
     this.rules = (newSessionData.settings.rules != null) ? newSessionData.settings.rules : [];
-    this.refreshStyleRules();
+    this.refreshStyleRules(false);
     this.setPan(this.pan);
-    changed();
+    if (ready && mode === 'replace') mapHistory.reset();
+    if (mode === 'clear') changed();
   }
   async load_template(filename) {
     const response = await fetch('Examples/' + encodeURIComponent(filename));
@@ -512,7 +509,7 @@ class NodeBox {
       this.getNodeById(id).labels.style.setProperty('--space',width+'px');
     });
   }
-  refreshStyleRules() {
+  refreshStyleRules(record = true) {
     this.spaceLabels();
     this.nodes.forEach(node => {
       node.chips.replaceChildren(...node.nodeData.tags.map(tag => chip(tag)));
@@ -523,7 +520,7 @@ class NodeBox {
     refreshFilters();
     nodeInputMenu.refreshLinks();
     drawOverview();
-    changed();
+    if (record) changed();
   }
   exportNodeData = e => {
     const now = new Date();
@@ -651,9 +648,7 @@ class NodeBox {
     for (let i = 0; i < copiedNodeData.length; i++) {
       newNodes[i].setNodeData(copiedNodeData[i]);
     }
-    nodeBox.clearSelectedNodes();
-    nodeBox.selectedNodes = newNodes;
-    newNodes.forEach(n => n.element.classList.add("selectedNode"));
+    nodeBox.selectNodes(newNodes);
     nodeBox.refreshAllNodes();
     nodeBox.refreshStyleRules();
   }
@@ -842,7 +837,7 @@ class InputMenu {
           input.setCustomValidity('');
           nodeBox.getNodeById(this.current.id).setNodeData(this.current);
         }
-        changed();
+        mapHistory.textInput();
       };
       display.onkeydown = e => { if (e.key === 'Enter') display.click() };
     }
@@ -982,7 +977,7 @@ class InputMenu {
     }
     if (!list.children.length) list.textContent = 'No connections yet';
   }
-  populate(nodeData) {
+  populate(nodeData, ensureVisible = true) {
     if (this.current) this.commitTag();
     stopPython();
     this.current = nodeData;
@@ -1001,7 +996,7 @@ class InputMenu {
     if (innerWidth < 860) document.body.classList.add('collapsed');
     refreshFilters();
     const selected = nodeBox.getNodeById(nodeData.id);
-    if (!inView(selected)) nodeBox.centerOnNode(nodeData.id);
+    if (ensureVisible && !inView(selected)) nodeBox.centerOnNode(nodeData.id);
   }
   refreshTagOptions() {
     //clear all tag options

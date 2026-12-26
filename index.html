@@ -18,6 +18,7 @@
   </script>
   <script defer id="MathJax-script" src="assets/mathjax/tex-svg.js"></script>
   <script defer src="main.js"></script>
+  <script defer src="map-editing.js"></script>
   <script defer src="workspace.js"></script>
 </head>
 <body>
@@ -64,6 +65,10 @@
       <svg id="edgeBox"></svg>
       <div id="empty" hidden><h2>Start your map</h2>Double-click anywhere to add a node.</div>
       <div id="toolbar">
+        <div>
+          <button id="undo" data-icon="undo-2" title="Undo (Ctrl+Z)" disabled></button>
+          <button id="redo" data-icon="redo-2" title="Redo (Ctrl+Shift+Z)" disabled></button>
+        </div>
         <div>
           <button id="pointer" data-icon="mouse-pointer-2" aria-pressed="true" title="Select and move nodes (V)"></button>
           <button id="hand" data-icon="hand" title="Pan (H)"></button>

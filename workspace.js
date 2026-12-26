@@ -37,6 +37,11 @@ function notify(message) {
 }
 function changed() {
   if (!ready) return;
+  mapHistory.record();
+  scheduleSave();
+}
+function scheduleSave() {
+  if (!ready) return;
   clearTimeout(saveTimer);
   $('save').querySelector('span').textContent = 'Saving…';
   saveTimer = setTimeout(save, 250);
@@ -44,20 +49,31 @@ function changed() {
 function save() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  if (ready) nodeBox.saveNodeData();
+  if (ready) {
+    nodeBox.saveNodeData();
+    mapHistory.persist();
+  }
 }
+function finishTextEdit() {
+  if (mapHistory.typing) changed();
+}
+document.addEventListener('focusout', finishTextEdit);
 window.addEventListener('pagehide', () => {
+  finishTextEdit();
   if (saveTimer) save();
 });
 $('save').onclick = save;
-$('mapNameInput').oninput = changed;
+$('mapNameInput').oninput = () => mapHistory.textInput();
+$('undo').onclick = () => mapHistory.step(-1);
+$('redo').onclick = () => mapHistory.step(1);
+enableEdgeCutting(canvas);
 $('mapNameInput').onkeydown = (e) => {
   if (e.key === 'Enter') e.target.blur();
 };
 $('fileInput').onchange = nodeBox.loadFromFile;
 $('importButton').onclick = () => $('fileInput').click();
 $('exportButton').onclick = nodeBox.exportNodeData;
-$('deleteAllButton').onclick = () => replaceMap(() => nodeBox.loadAllData(emptyConfig), true);
+$('deleteAllButton').onclick = () => replaceMap(() => nodeBox.loadAllData(emptyConfig, 'clear'), true);
 $('gridSnapButton').onclick = () => {
   $('gridSnapButton').setAttribute('aria-pressed', (nodeBox.snapNodes = !nodeBox.snapNodes));
   changed();
@@ -90,11 +106,7 @@ $('more').onclick = () =>
     ['Center node', () => nodeBox.centerOnNode(nodeInputMenu.current.id), 'focus'],
     [
       'Highlight prerequisite chain',
-      () => {
-        rcMenu.targetNodeId = nodeInputMenu.current.id;
-        rcMenu.handleHighlightNode();
-        rcMenu.close();
-      },
+      () => nodeBox.selectPrerequisites(nodeInputMenu.current.id),
       'route',
     ],
     ['Delete node', () => confirmDelete([nodeInputMenu.current.id]), 'trash-2'],
@@ -235,7 +247,7 @@ function replaceMap(load, clear = false) {
     try {
       await load();
       if (innerWidth < 860) document.body.classList.add('collapsed');
-      changed();
+      scheduleSave();
     } catch (error) {
       console.warn(error);
       notify('Could not open this map. Check the JSON file or example.');
@@ -351,6 +363,10 @@ $('help').onclick = () => {
     ['Drag top handle', 'Link to a node that needs this one'],
     ['Drag bottom handle', 'Link to a prerequisite'],
     ['Right-click line', 'Disconnect nodes'],
+    ['Ctrl + right-drag', 'Cut crossed lines on release. Esc cancels.'],
+    ['Right-click node', 'Highlight prerequisite chain. Esc clears it.'],
+    ['Ctrl + Z', 'Undo map edit'],
+    ['Ctrl + Shift + Z / Ctrl + Y', 'Redo map edit'],
     ['Right-click', 'More actions'],
     ['Shift + drag / right drag', 'Box select'],
     ['Shift + click', 'Toggle selection'],
@@ -605,6 +621,12 @@ document.addEventListener('keydown', (e) => {
     }
   } else if (e.ctrlKey || e.metaKey) {
     switch (e.key.toLowerCase()) {
+      case 'z':
+      case 'y':
+        if (editing) return;
+        e.preventDefault();
+        mapHistory.step(e.shiftKey || e.key.toLowerCase() === 'y' ? 1 : -1);
+        break;
       case 's':
         e.preventDefault();
         e.shiftKey ? nodeBox.exportNodeData() : save();
@@ -870,7 +892,7 @@ function stopPython() {
 }
 $('source').oninput = () => {
   nodeInputMenu.current.python = $('source').value;
-  changed();
+  mapHistory.textInput();
 };
 $('codeToggle').onclick = () => {
   const panel = $('codeToggle').nextElementSibling;
@@ -912,6 +934,7 @@ async function initPage() {
       nodeBox.loadAllData(session);
       if (!nodeBox.nodes.some(inView)) fitMap();
     } else starter();
+    mapHistory.reset(!!session);
     ready = true;
     if (sheet && examples.includes(sheet)) {
       const load = () => nodeBox.load_template(sheet + '.json');
@@ -922,7 +945,10 @@ async function initPage() {
     }
   } catch (error) {
     console.warn(error);
-    if (!ready) nodeBox.loadAllData(emptyConfig);
+    if (!ready) {
+      nodeBox.loadAllData(emptyConfig);
+      mapHistory.reset();
+    }
     ready = true;
     notify('Could not restore the map. Try importing a JSON backup.');
   }
@@ -942,6 +968,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, nodeBox.local(e));
   if (fingers.size === 2) {
+    if (gesture?.node && gesture.moved) changed();
     gesture = { ...touchPair(), scale: nodeBox.scaleFactor, pan: [...nodeBox.pan] };
   } else if (fingers.size === 1) {
     const el = e.target.closest('.node');
@@ -979,12 +1006,15 @@ canvas.addEventListener('pointermove', (e) => {
       ...coords.map((v) => (nodeBox.snapNodes ? Math.round(v / defaultGridSize) * defaultGridSize : v)),
     );
     drawOverview();
-    changed();
+    scheduleSave();
   }
 });
 function endTouch(e) {
   if (!fingers.delete(e.pointerId)) return;
-  if (gesture?.node && gesture.moved) nodeBox.spaceLabels();
+  if (gesture?.node && gesture.moved) {
+    nodeBox.spaceLabels();
+    changed();
+  }
   if (gesture && !gesture.distance && !gesture.moved && e.type === 'pointerup') {
     // Wait for the browser's synthetic click before opening a panel under the finger.
     const node = gesture.node;

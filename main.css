@@ -485,6 +485,29 @@ nav {
 .edge.dim {
   opacity: 0.13;
 }
+#nodeBox.cutting,
+#nodeBox.cutting * {
+  cursor: crosshair;
+}
+#nodeBox.cutting .node,
+#nodeBox.cutting .edge {
+  pointer-events: none;
+}
+.cutTrail {
+  fill: none;
+  stroke: #ffab93;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-dasharray: 4 5;
+  pointer-events: none;
+}
+.edge.crossed {
+  stroke: #ff947c;
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+  filter: none;
+  opacity: 1;
+}
 .node {
   --size: clamp(4px, calc(12px * var(--zoom)), 22px);
   position: absolute;
@@ -513,7 +536,7 @@ nav {
     0 0 0 4px var(--accent-surface),
     0 0 0 5px var(--accent);
 }
-.node.dim:not(.current):not(:hover) {
+.node.dim:not(.current):not(.selectedNode):not(:hover) {
   opacity: 0.2;
 }
 .node.selectedNode,
@@ -703,6 +726,11 @@ nav {
   min-width: 34px;
   color: #dbe1eb;
   font-size: 13px;
+}
+#toolbar button:disabled {
+  opacity: 0.38;
+  cursor: default;
+  background: transparent;
 }
 #toolbar .icon {
   width: 17px;
@@ -1359,6 +1387,21 @@ dt {
   }
   #connectionsInputField button:last-child {
     display: flex;
+  }
+}
+@media (max-width: 420px) {
+  #toolbar {
+    gap: 4px;
+  }
+  #toolbar > div {
+    gap: 0;
+    padding: 2px;
+  }
+  #toolbar button {
+    min-width: 30px;
+  }
+  #zoom {
+    width: 47px;
   }
 }
 @media (max-width: 520px) {
